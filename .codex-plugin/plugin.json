@@ -1,0 +1,23 @@
+{
+  "name": "phoenix-tracing",
+  "version": "0.1.0",
+  "description": "Trace OpenAI Codex sessions to Arize Phoenix.",
+  "author": {
+    "name": "Local developer"
+  },
+  "license": "MIT",
+  "keywords": ["codex", "hooks", "phoenix", "arize", "openinference", "opentelemetry"],
+  "hooks": "./hooks/hooks.json",
+  "interface": {
+    "displayName": "Phoenix Tracing",
+    "shortDescription": "Trace Codex sessions to Arize Phoenix",
+    "longDescription": "Uploads completed OpenAI Codex rollout transcripts to Arize Phoenix so teams can inspect Codex sessions as OpenTelemetry traces: agent turns, model calls, tool executions, token usage, and subagent threads.",
+    "developerName": "Local developer",
+    "category": "Coding",
+    "capabilities": ["Read"],
+    "websiteURL": "https://phoenix.arize.com",
+    "defaultPrompt": "Trace Codex sessions to Phoenix.",
+    "brandColor": "#7C3AED",
+    "screenshots": []
+  }
+}
