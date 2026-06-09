@@ -1,6 +1,6 @@
 import { getConfig } from "./config.js";
 import { setupInstrumentation } from "./instrumentation.js";
-import { convertRollout } from "./trace.js";
+import { convertRollout, markUploadedTurns, type UploadedTurn } from "./trace.js";
 import type { HookInput } from "./types.js";
 import { debugLog, readStdin, setDebug } from "./utils.js";
 
@@ -41,14 +41,16 @@ export async function runHook(): Promise<void> {
   }
 
   const instrumentation = setupInstrumentation(config);
+  let uploadedTurns: UploadedTurn[] = [];
   try {
-    await convertRollout(hookInput.transcript_path, { config });
+    uploadedTurns = await convertRollout(hookInput.transcript_path, { config });
   } catch (error) {
     debugLog("failed to convert rollout:", error);
     if (config.fail_on_error) throw error;
   } finally {
     try {
       await instrumentation.shutdown();
+      await markUploadedTurns(uploadedTurns);
     } catch (error) {
       debugLog("error during flush/shutdown:", error);
       if (config.fail_on_error) throw error;

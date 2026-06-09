@@ -13,7 +13,7 @@ import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { Config } from "../src/config.js";
-import { convertRollout } from "../src/trace.js";
+import { convertRollout, markUploadedTurns } from "../src/trace.js";
 
 const exporter = new InMemorySpanExporter();
 let provider: NodeTracerProvider;
@@ -131,9 +131,13 @@ describe("convertRollout", () => {
     const dir = stageFixtures();
     const file = path.join(dir, "rollout-basic-main.jsonl");
 
-    await convertRollout(file, { config: baseConfig });
+    const uploadedTurns = await convertRollout(file, { config: baseConfig });
     const firstCount = exporter.getFinishedSpans().length;
     expect(firstCount).toBeGreaterThan(0);
+    expect(uploadedTurns).toEqual([{ rolloutFile: file, turnId: "turn-1" }]);
+    expect(fs.existsSync(`${file}.phoenix`)).toBe(false);
+
+    await markUploadedTurns(uploadedTurns);
     expect(fs.existsSync(`${file}.phoenix`)).toBe(true);
 
     exporter.reset();
@@ -145,9 +149,10 @@ describe("convertRollout", () => {
     const dir = stageFixtures();
     const file = path.join(dir, "rollout-basic-main.jsonl");
 
-    await convertRollout(file, { config: { ...baseConfig, dry_run: true } });
+    const uploadedTurns = await convertRollout(file, { config: { ...baseConfig, dry_run: true } });
 
     expect(exporter.getFinishedSpans().length).toBeGreaterThan(0);
+    expect(uploadedTurns).toEqual([]);
     expect(fs.existsSync(`${file}.phoenix`)).toBe(false);
   });
 });

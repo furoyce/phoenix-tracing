@@ -55861,20 +55861,29 @@ async function convertRollout(rolloutFile, options) {
 			rolloutFile,
 			parentContext: options.parentContext
 		});
-		return;
+		return [];
 	}
 	const uploaded = options.config.dry_run ? /* @__PURE__ */ new Set() : await loadUploadedTurnIds(rolloutFile);
+	const completedTurns = [];
 	for (const turn of turns) {
 		if (turn.completed && turn.turnId && uploaded.has(turn.turnId)) continue;
 		await emitTurn(turn, sessionMeta, {
 			config: options.config,
 			rolloutFile
 		});
-		if (!options.config.dry_run && turn.completed && turn.turnId) {
+		if (options.config.dry_run && turn.turnId) debugLog(`dry-run emitted turn ${turn.turnId}; sidecar state not updated`);
+		else if (turn.completed && turn.turnId) {
 			uploaded.add(turn.turnId);
-			await markTurnUploaded(rolloutFile, turn.turnId);
+			completedTurns.push({
+				rolloutFile,
+				turnId: turn.turnId
+			});
 		} else if (turn.turnId) debugLog(`uploaded in-progress turn ${turn.turnId}; waiting for completion before sidecar mark`);
 	}
+	return completedTurns;
+}
+async function markUploadedTurns(turns) {
+	for (const turn of turns) await markTurnUploaded(turn.rolloutFile, turn.turnId);
 }
 
 //#endregion
@@ -55911,14 +55920,16 @@ async function runHook() {
 		return;
 	}
 	const instrumentation = setupInstrumentation(config$1);
+	let uploadedTurns = [];
 	try {
-		await convertRollout(hookInput.transcript_path, { config: config$1 });
+		uploadedTurns = await convertRollout(hookInput.transcript_path, { config: config$1 });
 	} catch (error) {
 		debugLog("failed to convert rollout:", error);
 		if (config$1.fail_on_error) throw error;
 	} finally {
 		try {
 			await instrumentation.shutdown();
+			await markUploadedTurns(uploadedTurns);
 		} catch (error) {
 			debugLog("error during flush/shutdown:", error);
 			if (config$1.fail_on_error) throw error;

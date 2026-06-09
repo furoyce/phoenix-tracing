@@ -20,6 +20,11 @@ import { debugLog, toText, truncate } from "./utils.js";
 
 const tracer = trace.getTracer("codex-phoenix-tracing", "0.1.0");
 
+export type UploadedTurn = {
+  rolloutFile: string;
+  turnId: string;
+};
+
 async function loadSession(file: string): Promise<RolloutLine[]> {
   const data = await fs.readFile(file, "utf-8");
   const lines: RolloutLine[] = [];
@@ -317,7 +322,7 @@ function emitToolCall(
 export async function convertRollout(
   rolloutFile: string,
   options: { config: Config; parentContext?: Context },
-): Promise<void> {
+): Promise<UploadedTurn[]> {
   const { sessionMeta, turns } = parseSession(await loadSession(rolloutFile));
   debugLog(`parsed ${turns.length} turn(s) from ${path.basename(rolloutFile)}`);
 
@@ -330,10 +335,11 @@ export async function convertRollout(
         parentContext: options.parentContext,
       });
     }
-    return;
+    return [];
   }
 
   const uploaded = options.config.dry_run ? new Set<string>() : await loadUploadedTurnIds(rolloutFile);
+  const completedTurns: UploadedTurn[] = [];
 
   for (const turn of turns) {
     if (turn.completed && turn.turnId && uploaded.has(turn.turnId)) {
@@ -345,15 +351,26 @@ export async function convertRollout(
       rolloutFile,
     });
 
-    // Only mark completed turns as uploaded; an in-progress trailing turn is
-    // re-uploaded (and finalized) on the next hook invocation.
-    if (!options.config.dry_run && turn.completed && turn.turnId) {
+    // Only completed turns are eligible for sidecar state. The caller writes
+    // the sidecar after exporter shutdown succeeds, so failed exports are
+    // retried on the next hook invocation instead of being marked uploaded.
+    if (options.config.dry_run && turn.turnId) {
+      debugLog(`dry-run emitted turn ${turn.turnId}; sidecar state not updated`);
+    } else if (turn.completed && turn.turnId) {
       uploaded.add(turn.turnId);
-      await markTurnUploaded(rolloutFile, turn.turnId);
+      completedTurns.push({ rolloutFile, turnId: turn.turnId });
     } else if (turn.turnId) {
       debugLog(
         `uploaded in-progress turn ${turn.turnId}; waiting for completion before sidecar mark`,
       );
     }
+  }
+
+  return completedTurns;
+}
+
+export async function markUploadedTurns(turns: UploadedTurn[]): Promise<void> {
+  for (const turn of turns) {
+    await markTurnUploaded(turn.rolloutFile, turn.turnId);
   }
 }
